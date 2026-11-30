@@ -191,9 +191,8 @@ Action('hire', 'hire', function(source, access, target, grade)
 
     -- yecoyz_multijob: their list of jobs may be full, or the job may not go with one they keep.
     local mj, canAdd, why = multijob('CanAddJob', target, access.job)
-    if mj and not canAdd and why ~= 'ignored' then
-        return Err(why == 'held' and 'already_employed' or why == 'exclusive' and 'multijob_exclusive' or 'multijob_full')
-    end
+    local refuse = { held = 'already_employed', full = 'multijob_full', exclusive = 'multijob_exclusive' }
+    if mj and not canAdd and refuse[why] then return Err(refuse[why]) end
 
     if not Core.SetJob(target, access.job, grade) then return Err('failed') end
     local name = Core.GetFullName(target)
@@ -223,8 +222,17 @@ Action('fire', 'fire', function(source, access, identifier)
         if not removed then return Err('failed') end
         ok, src = true, Core.GetSourceFromIdentifier(e.identifier)
     else
-        local job, grade = Core.GetDefaultJob()
-        ok, src = setJob(e.identifier, job, grade)
+        -- yecoyz_multijob drops the job from their list right away (also when it keeps jobs on outside fires), and
+        -- sets them to the default job when it knew they worked it.
+        multijob('RemoveJob', e.identifier, access.job)
+        src = Core.GetSourceFromIdentifier(e.identifier)
+        local now = src and Core.GetJob(src)
+        if now and now.name ~= access.job then
+            ok = true
+        else
+            local job, grade = Core.GetDefaultJob()
+            ok, src = setJob(e.identifier, job, grade)
+        end
         if not ok then return Err('failed') end
     end
     -- They keep nothing from the company.
