@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.8
+
+- Works with yecoyz_multijob (`Config.Multijob`, used when that resource runs). The staff list also shows people who keep the job but work another one right now, marked "Second job". Promoting or firing them changes only that job, so they keep working the job they are in. Hiring checks the player's job limit and exclusive jobs first, with a clear message. Moving, creating and deleting ranks moves the ranks kept as second jobs along, and a rank someone keeps as a second job can't be deleted.
+
 ## 1.0.7
 
 - Messages from the boss menu app on yecoyz_tablet (saved, errors, hired, fired, ...) are shown as notifications on the tablet itself instead of yecoyz_core notifications. At a computer or with the command nothing changes.

@@ -28,6 +28,8 @@ export interface Employee {
   gradeSalary: number
   isBoss?: boolean
   online: boolean
+  /** Keeps the job but works another one right now (yecoyz_multijob). */
+  secondJob?: boolean
   source?: number
   onDuty?: boolean
   phone?: string

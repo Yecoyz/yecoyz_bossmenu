@@ -67,7 +67,7 @@ export default function Employees() {
                 <span className="truncate">{e.name}</span>
               </span>
               <span className="truncate">
-                {e.gradeLabel} {e.isBoss && <Badge tone="accent">{t('boss')}</Badge>}
+                {e.gradeLabel} {e.isBoss && <Badge tone="accent">{t('boss')}</Badge>} {e.secondJob && <Badge>{t('second_job')}</Badge>}
               </span>
               <span className="num">{money(e.salary ?? e.gradeSalary)}</span>
               <span className="num muted">{e.duty ? hours(e.duty.week) : e.onDuty ? t('on_duty') : '-'}</span>
@@ -131,7 +131,7 @@ function Detail({ e, grades, reload, openDialog }: { e: Employee; grades: Grade[
         <div className="detail-name">
           <span className="title truncate">{e.name}</span>
           <span className="label">
-            {e.gradeLabel} · {e.online ? (e.onDuty ? t('on_duty') : t('online')) : t('offline')}
+            {e.gradeLabel} · {e.secondJob ? t('works_elsewhere') : e.online ? (e.onDuty ? t('on_duty') : t('online')) : t('offline')}
             {isMe && ` · ${t('you')}`}
           </span>
         </div>

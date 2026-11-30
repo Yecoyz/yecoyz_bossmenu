@@ -136,6 +136,14 @@ Config.Duty = {
 }
 
 ---------------------------------------------------------------------------------------------------------------------
+-- yecoyz_multijob integration. Used when that resource is started: the staff list also shows people who keep the
+-- job but work another one right now, hiring respects their job limit, and rank changes reach every kept job.
+---------------------------------------------------------------------------------------------------------------------
+Config.Multijob = {
+    Resource = 'yecoyz_multijob',
+}
+
+---------------------------------------------------------------------------------------------------------------------
 -- Computers.
 ---------------------------------------------------------------------------------------------------------------------
 Config.Computer = {

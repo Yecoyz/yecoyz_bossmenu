@@ -28,6 +28,9 @@ and the server refuses it.
 - **Duty**: with [yecoyz_duty](https://yecoyz.com/scripts/yecoyz-duty) running, hours per employee (today, week, 30
   days, all time), hours worked per day, and shift management: change how long a shift lasted, remove a shift, add a
   forgotten shift or end someone's shift. Changes show as edited in yecoyz_duty too.
+- **Multijob**: with [yecoyz_multijob](https://github.com/Yecoyz/yecoyz_multijob) running, the staff list also shows
+  people who keep the job as a second job (marked "Second job"). Promoting or firing them changes only that job, not the
+  one they work now, hiring checks their job limit, and rank changes (moving, creating, deleting) reach every kept job.
 - **Activity log** of everything done in the menu.
 - **Creator**: admins set up every job in game with `/bossmenucreator`: place its computers, turn pages on or off, pick
   what each rank gets, and set up its vehicle and item shop
@@ -45,6 +48,7 @@ and the server refuses it.
 ensure oxmysql
 ensure yecoyz_core
 ensure yecoyz_duty      # optional
+ensure yecoyz_multijob  # optional
 ensure yecoyz_bossmenu
 ```
 

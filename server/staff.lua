@@ -26,7 +26,39 @@ local function onDuty(source)
 end
 IsOnDuty = onDuty
 
+---------------------------------------------------------------------------------------------------------------------
+-- yecoyz_multijob (optional): players can keep several jobs, and only one is their framework job.
+---------------------------------------------------------------------------------------------------------------------
+local function multijob(name, ...)
+    local res = Config.Multijob and Config.Multijob.Resource
+    if not res or GetResourceState(res) ~= 'started' then return false end
+    local result = table.pack(pcall(exports[res][name], exports[res], ...))
+    if not result[1] then
+        print(('[%s] %s:%s failed: %s'):format(RES, res, name, tostring(result[2])))
+        return false
+    end
+    return true, table.unpack(result, 2, result.n)
+end
+
+-- People who keep the job but work another one right now (yecoyz_multijob), or an empty list.
+function SecondJobMembers(job)
+    local ok, members = multijob('GetJobMembers', job)
+    local list = {}
+    if ok and type(members) == 'table' then
+        for _, m in ipairs(members) do
+            if not m.active and type(m.identifier) == 'string' then list[#list + 1] = m end
+        end
+    end
+    return list
+end
+
+-- Ranks were renumbered or swapped (map = { [old] = new }): grades kept as second jobs move along.
+local function remapSecondJobs(job, map)
+    if next(map) then multijob('RemapGrades', job, map) end
+end
+
 -- Every employee, online or not: { identifier, name, grade, gradeLabel, online, source, onDuty, phone, salary, ... }
+-- With yecoyz_multijob also those who keep the job but work another one now (secondJob = true, shown as offline here).
 function GetEmployees(job)
     local grades = gradeMap(job)
     local salaries = individualSalaries(job)
@@ -61,6 +93,17 @@ function GetEmployees(job)
             e.source = src
             e.onDuty = onDuty(src)
             e.phone = character.phone or e.phone
+        end
+    end
+
+    for _, m in ipairs(SecondJobMembers(job)) do
+        if not byId[m.identifier] then
+            local e = {
+                identifier = m.identifier, name = m.name or '', grade = tonumber(m.grade) or 0, online = false,
+                secondJob = true, lastSeen = (tonumber(m.lastActive) or 0) > 0 and tonumber(m.lastActive) or nil,
+            }
+            list[#list + 1] = e
+            byId[e.identifier] = e
         end
     end
 
@@ -146,6 +189,12 @@ Action('hire', 'hire', function(source, access, target, grade)
     if not g then return Err('invalid_grade') end
     if not access.isBoss and Config.Access.Hierarchy and grade >= access.grade then return Err('hierarchy') end
 
+    -- yecoyz_multijob: their list of jobs may be full, or the job may not go with one they keep.
+    local mj, canAdd, why = multijob('CanAddJob', target, access.job)
+    if mj and not canAdd and why ~= 'ignored' then
+        return Err(why == 'held' and 'already_employed' or why == 'exclusive' and 'multijob_exclusive' or 'multijob_full')
+    end
+
     if not Core.SetJob(target, access.job, grade) then return Err('failed') end
     local name = Core.GetFullName(target)
     Log(access, 'staff', 'hire', Core.GetIdentifier(target), name, nil, g.label)
@@ -167,9 +216,17 @@ Action('fire', 'fire', function(source, access, identifier)
     if not e then return Err('not_found') end
     if not CanManage(access, e.identifier, e.grade) then return Err('hierarchy') end
 
-    local job, grade = Core.GetDefaultJob()
-    local ok, src = setJob(e.identifier, job, grade)
-    if not ok then return Err('failed') end
+    local ok, src
+    if e.secondJob then
+        -- Works another job right now: only this job goes, the job they work stays.
+        local _, removed = multijob('RemoveJob', e.identifier, access.job)
+        if not removed then return Err('failed') end
+        ok, src = true, Core.GetSourceFromIdentifier(e.identifier)
+    else
+        local job, grade = Core.GetDefaultJob()
+        ok, src = setJob(e.identifier, job, grade)
+        if not ok then return Err('failed') end
+    end
     -- They keep nothing from the company.
     MySQL.query.await('DELETE FROM `yecoyz_bossmenu_access` WHERE `job` = ? AND `identifier` = ?', { access.job, e.identifier })
     MySQL.query.await('DELETE FROM `yecoyz_bossmenu_salaries` WHERE `job` = ? AND `identifier` = ?', { access.job, e.identifier })
@@ -189,7 +246,14 @@ Action('setGrade', 'promote', function(source, access, identifier, grade)
     if not g then return Err('invalid_grade') end
     if e.grade == grade then return { ok = true } end
 
-    local ok, src = setJob(e.identifier, access.job, grade)
+    local ok, src
+    if e.secondJob then
+        -- Setting their framework job would switch them away from the job they work now.
+        local _, changed = multijob('SetJobGrade', e.identifier, access.job, grade)
+        ok, src = changed, Core.GetSourceFromIdentifier(e.identifier)
+    else
+        ok, src = setJob(e.identifier, access.job, grade)
+    end
     if not ok then return Err('failed') end
     Log(access, 'staff', grade > e.grade and 'promote' or 'demote', e.identifier, e.name, nil, ('%s -> %s'):format(e.gradeLabel, g.label))
     if src then Notify(src, grade > e.grade and 'notify_promoted' or 'notify_demoted', grade > e.grade and 'success' or 'warning', g.label) end
@@ -211,6 +275,7 @@ function CompactGrades(job)
     local ok, map = Core.CompactJobGrades(job)
     if not ok then return false end
     JobSettings.RemapGrades(job, map)
+    remapSecondJobs(job, map)
     return true
 end
 
@@ -218,6 +283,7 @@ Action('grades', { 'grades', 'salaries' }, function(source, access)
     local data = JobData(access.job)
     local counts = {}
     for _, e in ipairs(Core.GetJobEmployees(access.job)) do counts[e.grade] = (counts[e.grade] or 0) + 1 end
+    for _, m in ipairs(SecondJobMembers(access.job)) do counts[m.grade] = (counts[m.grade] or 0) + 1 end
     for _, g in ipairs(data and data.grades or {}) do g.employees = counts[g.grade] or 0 end
     return { grades = data and data.grades or {} }
 end)
@@ -268,6 +334,7 @@ Action('saveGrade', { 'grades', 'salaries' }, function(source, access, data)
             end
             if not below or not below.isBoss or not Core.SwapJobGrades(access.job, placed, below.grade) then break end
             JobSettings.SwapGrades(access.job, placed, below.grade)
+            remapSecondJobs(access.job, { [placed] = below.grade, [below.grade] = placed })
             placed = below.grade
         end
         grade = placed
@@ -293,6 +360,9 @@ Action('deleteGrade', 'grades', function(source, access, grade)
         local j = Core.GetJob(src)
         if j and j.grade == grade then return Err('grade_in_use') end
     end
+    for _, m in ipairs(SecondJobMembers(access.job)) do
+        if m.grade == grade then return Err('grade_in_use') end
+    end
     if not Core.DeleteJobGrade(access.job, grade) then return Err('failed') end
     JobSettings.RemoveGrade(access.job, grade)
     CompactGrades(access.job) -- the ranks above move down, so there is no gap
@@ -317,6 +387,7 @@ Action('moveGrade', 'grades', function(source, access, grade, dir)
     if not access.isBoss and (grade >= access.grade or other.grade >= access.grade) then return Err('hierarchy') end
     if not Core.SwapJobGrades(access.job, grade, other.grade) then return Err('failed') end
     JobSettings.SwapGrades(access.job, grade, other.grade)
+    remapSecondJobs(access.job, { [grade] = other.grade, [other.grade] = grade })
     Log(access, 'grade', 'grade_move', nil, current.label, nil, ('%d -> %d'):format(grade, other.grade))
     return { ok = true }
 end)
