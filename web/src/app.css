@@ -52,7 +52,6 @@
   flex-direction: column;
   background: var(--panel);
   border-right: 1px solid var(--line);
-  border-top: 3px solid var(--accent);
 }
 .os-brand {
   display: flex;
