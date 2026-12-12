@@ -1204,7 +1204,6 @@ select.input {
   justify-content: space-between;
   align-items: center;
   padding: 28px 40px;
-  border-top: 6px solid var(--accent);
 }
 .screen-top .label {
   font-size: 1.1rem;
